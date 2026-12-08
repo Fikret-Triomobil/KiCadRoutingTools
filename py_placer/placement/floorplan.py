@@ -133,7 +133,9 @@ EDGE_BAND_SANITY_MM = 5.0
 #: holds a declaration (a cap turns only within its claim, in the comparison
 #: run without the decap gate too); `place_pose`'s set/rotate/face take the
 #: caller's angle; `arrays[].rotation` is not a block claim and so not in
-#: `rotations_for_ref`; and `place_simple` does not read block rotations.
+#: `rotations_for_ref`; and `place_simple` reads them too (#Y-5, Triomobil's
+#: fork: a declared part is seated on its ladder's first angle and the anneal
+#: turns it only within the ladder).
 #: Contrast `blocks[].side`, which is declarable and which no search move
 #: carries (#836) -- `place_simple` applies a declared face before it
 #: anneals -- while rotation is carried by every nudge.

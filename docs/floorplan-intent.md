@@ -193,8 +193,11 @@ written the way the neighbouring row spelled it cost the run its intent.
 
 `blocks[].rotation` and `rotation_candidates` are read by
 `place_fanout_clearance --intent`, which never turns a cap away from the angle
-its block declares and turns one with candidates only within them, and
-by the grade's `array_conflict`. `place_simple` does not read them.
+its block declares and turns one with candidates only within them, by
+`place_simple` (Y-5, Triomobil's fork: each declared part is seated on its
+ladder's first angle and the anneal turns it only within the ladder; a
+`gturn` or `swap` that would carry a part off its ladder is refused), and by
+the grade's `array_conflict`.
 
 `severity` keys are checked too. The settable names are the twenty-one rules —
 `envelope`, `zone_containment`, `zone_side`, `assembly_side`, `zone_exclusive`, `keepout`,

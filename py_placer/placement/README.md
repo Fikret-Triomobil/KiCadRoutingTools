@@ -398,7 +398,7 @@ of it; `check_floorplan --intent` grades all of it.
 | `fixed_poses[]` | applied: seated at the declared pose and held | yes |
 | `edge_connectors[]` with an `edge` | applied to an unlocked edge part (connector, receptacle, switch, test pad; a cap the emitter declared because it overhangs is not): held to that edge where every edge-connector conjunct holds (band, edge read, pad copper clear of the outline), sliding along it | yes |
 | `decaps` limits (`max_distance_mm`, `max_pin_distance_mm`) | priced where graded at error: the decap-limit term | yes |
-| `blocks[].rotation`, `rotation_candidates` | not read (`place_fanout_clearance --intent` holds them) | no rule checks a part's angle; the plan check bounds a zone on the declared angles, and `array_conflict` flags a row whose rotation contradicts them |
+| `blocks[].rotation`, `rotation_candidates` | applied (Y-5, Triomobil's fork): each declared part is seated on its ladder's first angle and the anneal turns it only within the ladder (`rotations_for_ref` + `declared_ladder`, the mapping `place_fanout_clearance --intent` holds its caps by; a `gturn`/`swap` off the ladder is refused) | no rule checks a part's angle; the plan check bounds a zone on the declared angles, and `array_conflict` flags a row whose rotation contradicts them |
 | `arrays[]` | not read: `place_simple` warns that the rows are graded only | yes (`array_formation`, `array_conflict`) |
 | `keep_away[]` | priced: the pad-edge gap shortfall for the declared aggressor/victim net pair (`KEEP_AWAY_WEIGHT`) | yes (pad edge to pad edge, WARN unless its severity is raised); `route.py` reads the design brief's `keep_away` itself |
 | `replicate[]` | not read (`place_pose replicate --intent` applies it) | yes |

@@ -165,13 +165,23 @@ def turns_alike(part, fp) -> bool:
 
 
 class Annealer:
-    def __init__(self, model, movable: List[str], *, seed: int = 0, seats=None):
+    def __init__(self, model, movable: List[str], *, seed: int = 0, seats=None,
+                 rotations=None):
         self.model = model
         self.st = model.state
         st = self.st
         # parts held on a board edge (`edge_seat`): a move only slides them
         # along it, or turns one with no mating face
         self.seats = dict(seats or {})
+        # The turns the intent declares (Y-5, `blocks[].rotation` and
+        # `rotation_candidates`, the mapping `floorplan.declared_ladder`): a
+        # part listed here turns only within its ladder -- `rotation` is a
+        # ladder of one (the author's decision), `rotation_candidates` the set
+        # a search may choose from. A part absent from it turns the whole
+        # lattice, as before. The author's claim outranks an edge seat's
+        # lines: an edge part with a declared turn keeps the declared one.
+        self.rots = {r: tuple(float(q) % 360.0 for q in rots)
+                     for r, rots in (rotations or {}).items() if rots}
         # the long seated parts whose way round the anneal has chosen
         # (`anneal`'s two starts): their turns then stop at a quarter
         self.no_flip = frozenset()
@@ -264,6 +274,24 @@ class Annealer:
     def pose(self, r):
         p = self.st.parts[r]
         return (p.x, p.y, p.rot)
+
+    def _turns_ok(self, poses) -> bool:
+        """Whether every part in `poses` ends on an angle its declared ladder
+        allows (`self.rots`, Y-5). The per-kind turn moves read the ladder
+        themselves; this is the backstop for the kinds that carry a part's
+        turn in some other way -- a `gturn` turns a whole group, a `swap`
+        hands two parts each other's pose -- and a part a block declares must
+        not ride one of those off its angle."""
+        if not self.rots:
+            return True
+        for r, pose in poses.items():
+            ladder = self.rots.get(r)
+            if ladder is None:
+                continue
+            rot = float(pose[2]) % 360.0
+            if not any(abs(rot - q) < 1e-6 for q in ladder):
+                return False
+        return True
 
     def _centre(self, refs):
         rs = [self.st.parts[r].rect() for r in refs]
@@ -775,6 +803,8 @@ class Annealer:
                 out[r] = project(self.seats[r], pose, now)
         for r in self.alike.intersection(out):      # its turn changes nothing
             out[r] = (out[r][0], out[r][1], self.st.parts[r].rot)
+        if not self._turns_ok(out):                 # a declared turn is not a suggestion
+            return None
         return out
 
     def _carry(self, new):
@@ -808,7 +838,8 @@ class Annealer:
         if kind == 'turn':
             r = rng.choice(self.mov)
             x, y, rot = self.pose(r)
-            turns = self.seats[r].lines if r in self.seats else ROTS
+            turns = (self.rots[r] if r in self.rots
+                     else self.seats[r].lines if r in self.seats else ROTS)
             turns = [q for q in turns if abs(q - rot % 360.0) > 1e-6
                      and not (r in self.no_flip and _half_turn(q, rot))]
             return {r: (x, y, rng.choice(turns))} if turns else None
@@ -825,7 +856,7 @@ class Annealer:
                 return {r: home}
             tx, ty = target(self.model, r, self.everyone)
             p = st.parts[r]
-            rot = rng.choice(ROTS)
+            rot = rng.choice(self.rots[r] if r in self.rots else ROTS)
             p.ensure_rotation(rot)
             c = p.rect(0.0, 0.0, rot)
             return {r: (tx - (c[0] + c[2]) / 2.0, ty - (c[1] + c[3]) / 2.0, rot)}
@@ -1339,16 +1370,19 @@ def scatter(model, movable: List[str], seed: int = 0, clustered: bool = False,
 
 
 def anneal(model, movable: List[str], *, moves: int = 11000,
-           seed: int = 0, log=None, repair: bool = False, seats=None) -> Dict:
+           seed: int = 0, log=None, repair: bool = False, seats=None,
+           rotations=None) -> Dict:
     """Anneal from the live poses and leave the best overlap-free placement
     seen applied, each part then held to the exact legality. With `repair`,
     a run that never came clean is first mended where it stands
-    (`Annealer.repair`). Returns
+    (`Annealer.repair`). `rotations` is the intent's declared turns
+    (`Annealer.rots`, Y-5): `{ref: (angle, ...)}`, a part absent from it
+    turning the whole lattice. Returns
     {'moves' (executed), 'seconds', 'loop_seconds', 'start', 'best',
     'tracked_best', 't0', 'stats': {kind: (tried, kept)},
     'reseated' (parts moved to their nearest legal pose afterwards),
     'repaired' (the run never came clean and `Annealer.repair` mended it)}."""
-    a = Annealer(model, movable, seed=seed, seats=seats)
+    a = Annealer(model, movable, seed=seed, seats=seats, rotations=rotations)
     st = model.state
     for r, seat in a.seats.items():     # back on its edge after the scatter
         p = st.parts[r]

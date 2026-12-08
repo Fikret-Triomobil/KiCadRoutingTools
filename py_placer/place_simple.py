@@ -269,6 +269,28 @@ def build(pcb, board, doc, base, args, intent=None, blocks=None, fixed=(),
     # except the parts named in estimate_skip (place_simple's fallback)
     state = seat_state(pcb, board, intent, blocks, clearance, edge, fixed,
                        estimate_courtyards=True, estimate_skip=estimate_skip)
+    # The intent's declared turns (Y-5): `blocks[].rotation` is the author's
+    # decision (that angle) and `rotation_candidates` the set a search may
+    # choose from -- `floorplan`'s ONE mapping (`rotations_for_ref` +
+    # `declared_ladder`), the same one `place_fanout_clearance`'s cap turns
+    # read, so this reader cannot drift from it. Each part starts on its
+    # ladder's first angle (the author's order) and the anneal turns it only
+    # within the ladder. A declared turn is not a `fixed_poses[]`: the part
+    # still moves, it just cannot turn off the declared angle.
+    turns = {}
+    if intent is not None and blocks:
+        for _r, _claim in fp.rotations_for_ref(intent, blocks).items():
+            _ladder = fp.declared_ladder(_claim)
+            if _ladder and _r in state.parts:
+                turns[_r] = tuple(float(q) % 360.0 for q in _ladder)
+                state.parts[_r].ensure_rotation(turns[_r][0])
+    if turns:
+        notes.append("declared turns: " + "; ".join(
+            (f"{r} at {d[0]:g}" if len(d) == 1
+             else f"{r} among {'/'.join(f'{q:g}' for q in d)}")
+            for r, d in sorted(turns.items())))
+    # `runs` lives in `main`, so the ladder travels on the state (Y-5)
+    state.declared_turns = turns
     movable = sorted(r for r, p in state.parts.items() if not p.locked)
     # claims: the intent's own, and each crystal at its IC's oscillator pins
     rows, xnotes = claim_rows(pcb, base)
@@ -1755,7 +1777,8 @@ def main(argv=None):
                                   anchored=anchored)
             res = simple_anneal.anneal(mdl, movable, moves=moves, seed=seed,
                                        log=lambda s: print(f"  {s}"),
-                                       repair=k == RESTARTS, seats=mdl.edge_seats)
+                                       repair=k == RESTARTS, seats=mdl.edge_seats,
+                                       rotations=getattr(st, 'declared_turns', None))
             passes.append({'pass': label, 'run': k + 1, 'moves': res['moves'],
                            'seconds': res['seconds']})
             illegal = [r for r in movable if not ok(r, st, mdl)]
